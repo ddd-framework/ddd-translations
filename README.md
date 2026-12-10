@@ -231,7 +231,7 @@ a message: `php vendor/bin/ddd-server-messages build`, write the hint of a new k
 | `ArgusTextEmbedding` | `POST:/ai/openRouter/embeddings` | 1 day | Text vectorization |
 | `ArgusDetectedLanguage` | `POST:/ai/openRouter/chatCompletions` | none | Language detection |
 
-All require `ARGUS_API_ENDPOINT` to be configured (see [ddd-argus](https://github.com/ddd-framework/ddd-argus)).
+All require the Argus API URL to be configured (an env variable of [ddd-argus](https://github.com/ddd-framework/ddd-argus), see its README).
 
 ## Database tables
 
