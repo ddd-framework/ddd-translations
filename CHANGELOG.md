@@ -8,7 +8,8 @@ Notes on what applications must do after an upgrade. Every release is described 
   `languageId_*`, `countryId_*`) carry the active database scope (`buildScopedCacheKey()`, `scope_<16 hex>_` from
   `EntityManagerFactory::getActiveScopeCacheKeyPrefix()`): a process that switches tenant databases never serves one
   tenant's translation or id lookup to another. Without an active scope every key is byte-identical to before.
-  Requires `mgamadeus/ddd` ^4.1.0 (3.x no longer accepted). No host step.
+  Requires `mgamadeus/ddd` ^4.1.0 (3.x and 4.0 no longer accepted: an application on them keeps resolving 1.3.0, which
+  has no database scopes to separate). No host step.
 
 ## 1.3.0
 
