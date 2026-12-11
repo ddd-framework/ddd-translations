@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace DDD\Domain\Common\Services\AppTranslations;
 
 use DDD\Domain\Base\Entities\Translatable\Translatable;
+use DDD\Domain\Base\Repo\DB\Doctrine\EntityManagerFactory;
 use DDD\Domain\Base\Services\TranslatableService;
 use DDD\Domain\Common\Entities\AppTranslations\AppTranslationKey;
 use DDD\Domain\Common\Entities\AppTranslations\AppTranslationValue;
@@ -114,7 +115,7 @@ class AppTranslatableService extends TranslatableService
 
         // 5. Native value fallback (first available for this key)
         if ($this->fallbackToNativeValueIfNoTranslationIsPresent()) {
-            $cacheKey = "appTranslationValue_first_$keyId";
+            $cacheKey = $this->buildScopedCacheKey("appTranslationValue_first_$keyId");
             $cached = Cache::instance()->get($cacheKey);
             if ($cached !== false) {
                 // cached hit: null = known miss, string = translation
@@ -136,11 +137,25 @@ class AppTranslatableService extends TranslatableService
     }
 
     /**
+     * The cache key of a value read from the database: every key of this service (translation values, the key, language
+     * and country id lookups) depends on the database, so the active database scope goes in front — unchanged without a
+     * scope, `scope_<16 hex characters>_` with one ({@see EntityManagerFactory::getActiveScopeCacheKeyPrefix()}, hashed:
+     * it holds `@` and `|`). Tenants are separated by the key, never by clearing the cache.
+     */
+    protected function buildScopedCacheKey(string $unscopedCacheKey): string
+    {
+        $activeScopeCacheKeyPrefix = EntityManagerFactory::getActiveScopeCacheKeyPrefix();
+        return $activeScopeCacheKeyPrefix === ''
+            ? $unscopedCacheKey
+            : 'scope_' . substr(sha1($activeScopeCacheKeyPrefix), 0, 16) . '_' . $unscopedCacheKey;
+    }
+
+    /**
      * Resolves AppTranslationKey by key string. Uses APC cache.
      */
     protected function resolveKey(string $keyString): ?AppTranslationKey
     {
-        $cacheKey = 'appTranslationKey_' . md5($keyString);
+        $cacheKey = $this->buildScopedCacheKey('appTranslationKey_' . md5($keyString));
         $cached = Cache::instance()->get($cacheKey);
         if ($cached !== false) {
             // cached hit: null = known miss, array = key data
@@ -168,7 +183,7 @@ class AppTranslatableService extends TranslatableService
      */
     protected function resolveLanguageId(string $languageCode): ?int
     {
-        $cacheKey = 'languageId_' . $languageCode;
+        $cacheKey = $this->buildScopedCacheKey('languageId_' . $languageCode);
         $cached = Cache::instance()->get($cacheKey);
         if ($cached !== false) {
             return $cached; // null = known miss, int = languageId
@@ -189,7 +204,7 @@ class AppTranslatableService extends TranslatableService
         if (!$countryCode) {
             return null;
         }
-        $cacheKey = 'countryId_' . $countryCode;
+        $cacheKey = $this->buildScopedCacheKey('countryId_' . $countryCode);
         $cached = Cache::instance()->get($cacheKey);
         if ($cached !== false) {
             return $cached; // null = known miss, int = countryId
@@ -213,7 +228,7 @@ class AppTranslatableService extends TranslatableService
         ?int $countryId,
         AppTranslationValuesService $valuesService
     ): ?string {
-        $cacheKey = "appTranslationValue_{$keyId}_{$languageId}_{$writingStyle}_" . ($countryId ?? 0);
+        $cacheKey = $this->buildScopedCacheKey("appTranslationValue_{$keyId}_{$languageId}_{$writingStyle}_" . ($countryId ?? 0));
         $cached = Cache::instance()->get($cacheKey);
         if ($cached !== false) {
             // cached hit: null = known miss, string = translation

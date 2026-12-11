@@ -181,7 +181,11 @@ DDD\Domain\Base\Services\TranslatableService:
     public: true
 ```
 
-Then `__('Welcome')` reads from `AppTranslationKey`/`AppTranslationValue` with APC caching (1h).
+Then `__('Welcome')` reads from `AppTranslationKey`/`AppTranslationValue` with APC caching (1h). Every cache key
+(`appTranslationValue_*`, `appTranslationKey_*`, `languageId_*`, `countryId_*`) goes through
+`AppTranslatableService::buildScopedCacheKey()`: unchanged without an active database scope, `scope_<16 hex>_` in front
+with one (`EntityManagerFactory::getActiveScopeCacheKeyPrefix()` of `mgamadeus/ddd`, hashed), so a process that
+switches tenant databases never serves one tenant's translation or id to another. No cache clear between tenants.
 
 **Fallback chain:** exact match -> no country -> alt writing style -> default language -> first available -> key itself.
 
