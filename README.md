@@ -210,10 +210,15 @@ A key belongs to the area with the longest prefix it starts with; the area witho
 an area with `isSyncedFromCode` are not created by the tools, and their English text is not set there.
 `writingStyles` limits the address forms an area keeps (else those the language is written in).
 
-**Placeholders.** A new text keeps the `%name%` and `{name}` placeholders of its reference text (the translator
-template, else the English text of a key synced from the code, else the key string).
-`AppTranslationsMaintenanceService::findPlaceholderProblem()` checks it; a host whose texts carry other syntax (ICU
-plural blocks, markup) overrides that method in a same-path subclass.
+**Placeholders.** A new text keeps the placeholders of its reference text (the translator template, else the English
+text of a key synced from the code, else the key string). Texts are read as ICU messages
+(`AppTranslationPlaceholders::fromText()`): `%name%`, the arguments `{name}` (also of plural, select and
+selectordinal blocks), `#` in plural branches and the arguments nested in branches are placeholders; the words of a
+branch are text to translate, so `{count, plural, one {colonne} other {colonnes}}` keeps the placeholders of
+`{count, plural, one {column} other {columns}}`. A translation that is no valid ICU message (unbalanced braces, a
+branch without `{…}`) is refused with the reason when the reference text is valid; a reference text that is no ICU
+message is read with the `%name%` / `{name}` patterns. `AppTranslationsMaintenanceService::findPlaceholderProblem()`
+checks it; a host whose texts carry other syntax (markup) overrides that method in a same-path subclass.
 
 The reads and writes behind the tools are `AppTranslationsMaintenanceService` (container service, usable without
 ddd-agents): `findKeyCoverages()`, `countKeys()`, `findStoredTextsOfKeys()`, `getCompleteness()`, `findStoredText()`,

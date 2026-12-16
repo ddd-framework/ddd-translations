@@ -14,6 +14,7 @@ use DDD\Domain\Common\Entities\AppTranslations\Maintenance\AppTranslationAreas;
 use DDD\Domain\Common\Entities\AppTranslations\Maintenance\AppTranslationKeyCoverage;
 use DDD\Domain\Common\Entities\AppTranslations\Maintenance\AppTranslationKeyCoverages;
 use DDD\Domain\Common\Entities\AppTranslations\Maintenance\AppTranslationKeyListCriteria;
+use DDD\Domain\Common\Entities\AppTranslations\Maintenance\AppTranslationPlaceholders;
 use DDD\Domain\Common\Entities\AppTranslations\Maintenance\AppTranslationStoredText;
 use DDD\Domain\Common\Entities\AppTranslations\Maintenance\AppTranslationStoredTexts;
 use DDD\Domain\Common\Entities\Languages\Language;
@@ -36,8 +37,9 @@ use DDD\Infrastructure\Services\Service;
  * ({@see AppTranslationAreas}, config `Common.Translations.AppTexts`). Lists read projections, never whole key or
  * value objects.
  *
- * An application overrides {@see self::findPlaceholderProblem()} (same-path subclass) when an area writes its
- * placeholders in another syntax than `%name%` and `{name}` (ICU plural blocks, markup).
+ * Placeholders are read as ICU messages ({@see AppTranslationPlaceholders}); an application overrides
+ * {@see self::findPlaceholderProblem()} (same-path subclass) when an area writes its placeholders in another syntax
+ * (markup).
  */
 class AppTranslationsMaintenanceService extends Service
 {
@@ -45,10 +47,10 @@ class AppTranslationsMaintenanceService extends Service
     public const string CONFIG_APP_TEXTS = 'Common.Translations.AppTexts';
 
     /** @var string Placeholders of the form `%name%` */
-    public const string PERCENT_PLACEHOLDER_PATTERN = '/%([A-Za-z_]\w*)%/';
+    public const string PERCENT_PLACEHOLDER_PATTERN = AppTranslationPlaceholders::PERCENT_PLACEHOLDER_PATTERN;
 
-    /** @var string Placeholders of the form `{name}` */
-    public const string BRACE_PLACEHOLDER_PATTERN = '/\{([A-Za-z_]\w*)\}/';
+    /** @var string Placeholders of the form `{name}` (in a text that is no valid ICU message) */
+    public const string BRACE_PLACEHOLDER_PATTERN = AppTranslationPlaceholders::BRACE_PLACEHOLDER_PATTERN;
 
     /** @var string The language of the reference texts of keys that come from the code */
     public const string REFERENCE_LANGUAGE_CODE = 'en';
@@ -413,8 +415,11 @@ class AppTranslationsMaintenanceService extends Service
     }
 
     /**
-     * Why $text may not become a text of the key, or null when it may: it has to keep the placeholders (`%name%`,
-     * `{name}`) of the reference text. An application whose area writes placeholders otherwise overrides this.
+     * Why $text may not become a text of the key, or null when it may: it has to keep the placeholders of the
+     * reference text, read as an ICU message ({@see AppTranslationPlaceholders}): `%name%`, the arguments `{name}`
+     * (also of `{name, plural, …}` blocks), `#` in plural branches and the arguments nested in branches. The words
+     * of a branch are text to translate. When the reference text is a valid ICU message, $text has to be one too.
+     * An application whose area writes placeholders otherwise (markup) overrides this.
      *
      * @param AppTranslationKey $appTranslationKey
      * @param string $referenceText
@@ -424,7 +429,13 @@ class AppTranslationsMaintenanceService extends Service
      */
     public function findPlaceholderProblem(AppTranslationKey $appTranslationKey, string $referenceText, string $text, ?string $languageCode = null): ?string
     {
-        $missingPlaceholders = array_values(array_diff(static::extractPlaceholders($referenceText), static::extractPlaceholders($text)));
+        $referencePlaceholders = AppTranslationPlaceholders::fromText($referenceText);
+        $textPlaceholders = AppTranslationPlaceholders::fromText($text);
+        if ($referencePlaceholders->isValidMessage() && !$textPlaceholders->isValidMessage()) {
+            return 'the text is no valid ICU message: ' . $textPlaceholders->syntaxProblem
+                . ' (braces have to pair as in the reference text; a literal brace is written \'{\')';
+        }
+        $missingPlaceholders = $referencePlaceholders->getPlaceholdersMissingIn($textPlaceholders);
         if ($missingPlaceholders === []) {
             return null;
         }
@@ -434,17 +445,13 @@ class AppTranslationsMaintenanceService extends Service
 
     /**
      * @param string $text
-     * @return string[] The `%name%` and `{name}` placeholders of a text, each once, as written
+     * @return string[] The placeholders of a text read as an ICU message, each once, as written: `%name%`, the
+     *     arguments `{name}`, `#` in plural branches; the `%name%` and `{name}` matches for a text that is no valid
+     *     ICU message ({@see AppTranslationPlaceholders})
      */
     public static function extractPlaceholders(string $text): array
     {
-        $placeholders = [];
-        foreach ([static::PERCENT_PLACEHOLDER_PATTERN, static::BRACE_PLACEHOLDER_PATTERN] as $placeholderPattern) {
-            if (preg_match_all($placeholderPattern, $text, $matches)) {
-                array_push($placeholders, ...$matches[0]);
-            }
-        }
-        return array_values(array_unique($placeholders));
+        return AppTranslationPlaceholders::fromText($text)->placeholders;
     }
 
     /**

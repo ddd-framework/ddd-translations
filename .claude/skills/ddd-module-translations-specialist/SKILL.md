@@ -331,8 +331,14 @@ area, missing language), `findStoredTextsOfKeys()` (projections, `AppTranslation
   `isSyncedFromCode`, `writingStyles`, `liveNote`). No column stores the area; the longest matching key prefix
   decides, the area without a prefix holds the rest. The module ships one area `SERVER`; a host with an app or a web
   replaces the file.
-- **Placeholders** `%name%` and `{name}` of the reference text must stay; a host with ICU plurals or markup overrides
-  `findPlaceholderProblem()` in a same-path subclass.
+- **Placeholders** of the reference text must stay. Texts are read as ICU messages (`AppTranslationPlaceholders::fromText()`,
+  `extractPlaceholders()`): `%name%` anywhere, the arguments `{name}` (also of `{count, plural|select|selectordinal, …}`),
+  `#` in plural branches and the arguments nested in branches are placeholders; the words of a branch
+  (`one {column}`) are text to translate. A translation that is no valid ICU message (a `{` never closed, a stray
+  `}`, a branch without `{…}`) is refused with the reason (`syntaxProblem`) when its reference text is valid; a reference
+  text that is no ICU message falls back to the `%name%` / `{name}` patterns
+  (`AppTranslationPlaceholders::extractPlaceholdersByPattern()`). The generation prompts tell the model the same. A host
+  with markup placeholders overrides `findPlaceholderProblem()` in a same-path subclass.
 - **Agent part** (only beside `mgamadeus/ddd-agents` ≥ 0.3, `getNamespacesRequiringClasses()`): skill file
   `config/app/AI/Skills/Translations/AppTexts.md`, package `TranslationsAppTextsMCPPackage` (id
   `translations.appTexts`, seven tools: `findAppTranslationKeys`, `getAppTranslationKey`,

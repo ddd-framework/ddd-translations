@@ -79,9 +79,17 @@ Use the provided Glossary below. It contains term associations in the format:
 
 Keep the following **completely untouched** — no translation, no modification:
 
-- Variables: `%variable%`, `:variable`, `{variable}`
+- Variables: `%variable%`, `:variable`, `{variable}` (in ICU messages: see below)
 - HTML tags: `<span>`, `<link>`, etc.
 - **All content inside HTML attributes**, e.g. `<span class="%classes%">`
+
+## ICU Messages — translate the branch texts
+
+A text like `{count, plural, one {# column} other {# columns}}` is an ICU message:
+
+- Keep unchanged: the argument name (`count`), the keyword (`plural`, `select`, `selectordinal`), the selectors (`one`, `few`, `many`, `other`, `=2`, `female` …), `#`, `offset:1`, and the braces around arguments and branches
+- **Translate the text inside each branch's braces** (`column` → `colonne`); arguments nested there (`{name}`, `%venue%`) stay untouched
+- A plural message keeps an `other` branch; use the plural categories of the target language (add `few` / `many` where it needs them)
 
 ## Translation Hints
 

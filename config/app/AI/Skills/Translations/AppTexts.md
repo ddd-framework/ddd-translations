@@ -38,8 +38,9 @@ Changing a text
 - Leave `writingStyle` out. If the result asks for it, call again with the form the new text itself uses (formal:
   FORMAL, informal: INFORMAL, addresses nobody: BOTH); ask the operator only when the text does not show it. Never
   reword the text for the other form on your own.
-- Pass the operator's wording unchanged. If the result says a placeholder (`%name%`, `{name}`) is missing, ask
-  the operator for the wording with it; never place it yourself.
+- Pass the operator's wording unchanged. If the result says a placeholder (`%name%`, `{name}`, `#`) is missing or
+  the text is no valid ICU message, ask the operator for the wording with it; never place it yourself. In an ICU
+  message (`{count, plural, one {…} other {…}}`) the words inside the branches are text, not placeholders.
 - Write only the language the operator names. Other languages are not updated by this; say so when it matters.
 - The English text of a key that comes from the code is not set here.
 - A result starting with `No change` or `Not saved` changed nothing: say why and what it asks for.

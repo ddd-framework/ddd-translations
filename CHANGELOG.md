@@ -2,6 +2,20 @@
 
 Notes on what applications must do after an upgrade. Every release is described in its commit message and tag.
 
+## Unreleased
+
+- **fix(app-translations):** the placeholder check of the UI texts (`AppTranslationsMaintenanceService::findPlaceholderProblem()`,
+  the `setAppTranslationValue` tool) reads texts as ICU messages (new value object `AppTranslationPlaceholders`). The
+  words inside plural, select and selectordinal branches were taken for placeholders: `{count, plural, one {colonne}
+  other {colonnes}}` was refused as leaving out `{column}, {columns}`. Now only `%name%`, the arguments (`{count}`),
+  `#` in plural branches and the arguments nested in branches count; a dropped `%venue%` or a renamed `%zone%` is
+  still refused. A translation that is no valid ICU message (unbalanced braces, a branch without `{…}`) is refused
+  with the reason when its reference text is valid; a reference text that is no ICU message keeps the former
+  `%name%` / `{name}` reading. `extractPlaceholders()` follows the same reading (signature unchanged). The generation
+  prompts (app texts formal / informal, entity texts) and the agent skill `Translations.AppTexts` now say how to
+  translate ICU messages (keep argument, keyword, selectors and `#`; translate the branch texts). No host step; a host
+  that overrode `findPlaceholderProblem()` only for ICU plurals can drop its override.
+
 ## 1.3.2 (2026-12-16)
 
 - **fix(app-translations):** the generate path (`AppTranslationsService::generateAppTranslationsForLocale()`) caps a
