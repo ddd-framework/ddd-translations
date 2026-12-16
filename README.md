@@ -43,6 +43,11 @@ $result = $service->generateAppTranslationsForLocale($locale, writingStyle: 'FOR
 $results = $service->generateAppTranslationsForActiveLocales();
 ```
 
+The untranslated keys go to the model in buckets, one queued call each. A bucket plans for at most
+`min(40 % of the model's output limit, Common.Translations.AppTexts.maxOutputTokensPerCall)` output tokens (default
+8000, `AppTranslationsService::getMaxOutputTokensPerCall()`); the preview (`previewOnly: true`) counts calls by the
+same rule. A run that failed part-way translates only the keys still missing when it runs again.
+
 ## Service registration
 
 Add to your project's `services.yaml`:

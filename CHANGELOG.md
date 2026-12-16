@@ -2,6 +2,19 @@
 
 Notes on what applications must do after an upgrade. Every release is described in its commit message and tag.
 
+## Unreleased
+
+- **fix(app-translations):** the generate path (`AppTranslationsService::generateAppTranslationsForLocale()`) caps a
+  bucket at `Common.Translations.AppTexts.maxOutputTokensPerCall` output tokens (new setting, package default 8000,
+  `Config::getSetting()`): the bucket is the smaller of 40 % of the model's output limit and the setting
+  (`getMaxOutputTokensPerCall()`). With a large-output model a bucket held thousands of keys, and the calls ran past
+  the proxy's timeout with no answer. The preview (`previewOnly: true`) counts calls and tokens by the same rule. A
+  bucket is now closed before a key would take it over the limit (it could exceed it by one key, and its token count
+  went to the wrong bucket); a key above the limit gets a call of its own, never an empty call. More, smaller calls
+  per locale; the costs change only by the prompt sent per call. No host step; an application that wants larger or
+  smaller calls sets the key in its `config/app/Common/Translations/AppTexts.php` (0: only the model's share).
+  Override points: `createAppTranslationsAIPrompt()`, `dispatchAppTranslationsTextsBucket()` (protected).
+
 ## 1.3.1
 
 - **fix(cache):** the cache keys of `AppTranslatableService` (`appTranslationValue_*`, `appTranslationKey_*`,

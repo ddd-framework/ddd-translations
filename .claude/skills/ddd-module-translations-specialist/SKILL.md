@@ -1,6 +1,6 @@
 ---
 name: ddd-module-translations-specialist
-description: "Work with entity translations, app UI translations, text embeddings, and language detection from the ddd-common-translations module. Covers the model per translation purpose (app UI vs entity translations, Common.TranslationModels config, fast mode), the glossary of default terms, the UI text maintenance service (areas by key prefix in Common.Translations.AppTexts, completeness, placeholder check) and the agent skill Translations.AppTexts with its package translations.appTexts (beside ddd-agents, right manageTexts). Use when translating entity properties, managing app translation keys, configuring UI text areas, binding the UI text agent tools, generating translations via AI, choosing the translation model, or working with text embeddings."
+description: "Work with entity translations, app UI translations, text embeddings, and language detection from the ddd-common-translations module. Covers the model per translation purpose (app UI vs entity translations, Common.TranslationModels config, fast mode), the bucket size per model call of app translation runs (maxOutputTokensPerCall, preview call count, resuming a failed run), the glossary of default terms, the UI text maintenance service (areas by key prefix in Common.Translations.AppTexts, completeness, placeholder check) and the agent skill Translations.AppTexts with its package translations.appTexts (beside ddd-agents, right manageTexts). Use when translating entity properties, managing app translation keys, configuring UI text areas, binding the UI text agent tools, generating translations via AI, app translation calls time out or a run stops part-way, choosing the translation model, or working with text embeddings."
 metadata:
   author: mgamadeus
   version: 1.3.1
@@ -137,6 +137,29 @@ Internally it walks the untranslated-keys table with a cursor-paginated `id ASC`
 - After clicking, expect many `AppTranslationsMessage` rows in the queue, drained by workers in parallel.
 - `previewOnly: true` walks the same pagination but skips dispatch — token/cost estimates now cover the full untranslated set, not just the first page.
 
+**Bucket size (one model call each).** A bucket is closed before the next key would take its estimated output over
+`AppTranslationsService::getMaxOutputTokensPerCall($model)` = the smaller of the model's output limit ×
+`AppTranslationsService::SHARE_OF_MODEL_OUTPUT_LIMIT_PER_CALL` (0.4) and the setting `Common.Translations.AppTexts.maxOutputTokensPerCall`
+(`AppTranslationsService::SETTING_MAX_OUTPUT_TOKENS_PER_CALL`, package default 8000, read with `Config::getSetting()`; 0 leaves only the
+model's share). A key above the limit alone gets a call of its own; no call is empty. The preview sizes its buckets by
+the same value, so its `apiCalls` and token estimates are those of the run. Without the cap a large-output model
+(128k output) planned about 51k tokens per call: a few thousand keys in one request, which ran past the proxy's
+timeout and answered nothing. Lower the setting in `config/app/Common/Translations/AppTexts.php` (or a stage file) when
+calls still time out; an application file that only sets `areas` keeps the default.
+
+```php
+// config/app/Common/Translations/AppTexts.php of an application
+return [
+    'maxOutputTokensPerCall' => 4000,
+    'areas' => [/* … */],
+];
+```
+
+**Resuming.** Each bucket stores its values as its message is handled; a failed bucket stores nothing (transient
+failures are retried, see Async Processing). The next run reads only keys without a value for the language and
+writing style, so it translates what is still missing and nothing twice. Start it after the queue of the first run
+is drained: keys of messages still waiting count as missing and would be queued again.
+
 ### Active filter: `Language.isActive` vs `Locale.isActive`
 
 There is an asymmetry between the "generate" path and the "completeness" path that has caused real bugs (a Locale showing as fully translated in the UI but not picked up by generate-all):
@@ -196,7 +219,7 @@ Each purpose runs on its own model; an application overrides model and fast mode
 
 | Purpose (`Translations::TRANSLATION_PURPOSE_*`) | Used by | Default |
 |---|---|---|
-| `appTranslations` | `AppTranslationsService` (SingleLocale prompts; also sizes the buckets by the model's output limit) | GPT-6.1 Sol, no fast mode |
+| `appTranslations` | `AppTranslationsService` (SingleLocale prompts; also sizes the buckets by the model's output limit, capped by `maxOutputTokensPerCall`) | GPT-6.1 Sol, no fast mode |
 | `entityTranslations` | `AITranslationsService` (Translatable properties, messages; ENTITY_TRANSLATABLE prompt) | GPT-6 Luna, fast mode |
 
 ```php

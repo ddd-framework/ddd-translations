@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace DDD\Domain\Common\Services\AppTranslations;
 
+use DDD\Domain\AI\Entities\Models\AIModel;
 use DDD\Domain\AI\Entities\Prompts\AIPrompt;
 use DDD\Domain\Common\Entities\Texts\TranslationPrompts;
 use DDD\Domain\AI\Services\AIPromptsService;
@@ -56,6 +57,17 @@ class AppTranslationsService extends Service
      * ids) can never spin the loop forever.
      */
     protected const int APP_TRANSLATIONS_MAX_ITERATIONS = 100_000;
+
+    /**
+     * Setting: the most output tokens one translation call of {@see self::generateAppTranslationsForLocale()} plans
+     * for. Caps the bucket a large-output model would otherwise get (one call per tens of thousands of tokens, which
+     * a proxy or the provider cuts off before it answers). Package default in `config/app/Common/Translations/AppTexts.php`;
+     * 0 or a non-number leaves only the model's share ({@see self::SHARE_OF_MODEL_OUTPUT_LIMIT_PER_CALL}).
+     */
+    public const string SETTING_MAX_OUTPUT_TOKENS_PER_CALL = 'Common.Translations.AppTexts.maxOutputTokensPerCall';
+
+    /** Share of the model's output limit one call plans for: the length of a translation differs per language */
+    public const float SHARE_OF_MODEL_OUTPUT_LIMIT_PER_CALL = 0.4;
 
     /**
      * Returns an array with the most often used words in AppTranslationKeys
@@ -277,14 +289,7 @@ class AppTranslationsService extends Service
         bool $previewOnly = false,
         bool $returnTexts = false
     ): AppTranslationsResult {
-        $defaultTerms = $this->findDefaultTermsForLanguageId($locale->languageId);
-
-        $aiPromptName = $writingStyle == Text::WRITING_STYLE_INFORMAL ? TranslationPrompts::APP_TRANSLATIONS_SINGLE_LOCALE_INFORMAL : TranslationPrompts::APP_TRANSLATIONS_SINGLE_LOCALE_FORMAL;
-        /** @var AIPromptsService $aiPromptsService */
-        $aiPromptsService = DDDService::instance()->getService(AIPromptsService::class);
-        $translationsAIPrompt = $aiPromptsService->getAIPromptByName($aiPromptName);
-        $translationsAIPrompt->setParameter('default_locale', $locale->languageCode . '-' . $locale->countryShortCode);
-        $translationsAIPrompt->setParameter('glossary', $defaultTerms->getDefaultTermsAsAssociationPairs());
+        $translationsAIPrompt = $this->createAppTranslationsAIPrompt($locale, $writingStyle);
         $promptTokensRequired = $translationsAIPrompt->getEstimatedInputTokens();
         /** @var TranslationAIModelsService $translationAIModelsService */
         $translationAIModelsService = DDDService::instance()->getService(TranslationAIModelsService::class);
@@ -299,8 +304,8 @@ class AppTranslationsService extends Service
         $translatedCount = 0;
         $texts = $this->createAppTranslationsTextsBucket($writingStyle, $locale, $translationsAIPrompt);
 
-        // As length of output can differ in various languages we use only 40% of the available output capacity
-        $maxTokensUsableForOutput = $translationAIModel->settings->maxOutputTokens * 0.4;
+        // a share of the model's output limit, capped by the setting: the preview counts calls by the same rule
+        $maxTokensUsableForOutput = $this->getMaxOutputTokensPerCall($translationAIModel);
 
         // Cursor-paginated walk over untranslated keys (id-ascending). When the caller passes
         // an explicit $translationKeys set we honour it as a single batch; otherwise we page
@@ -372,25 +377,26 @@ class AppTranslationsService extends Service
                     json_encode($rowToTranslateWithoutHint),
                     $locale->languageCode
                 );
-                $currentUserContentTokensRequired += $estimatedUserContentTokens;
                 $estimatedTotalOutputTokens += $estimatedOutputTokens;
-                $currentEstimatedOutputTokensRequired += $estimatedOutputTokens;
 
-                if ($currentEstimatedOutputTokensRequired > $maxTokensUsableForOutput) {
+                // the bucket is sent before this key would take it over the limit; the key opens the next bucket
+                // (a single key above the limit still gets a call of its own, never an empty call)
+                if ($texts->count() && $currentEstimatedOutputTokensRequired + $estimatedOutputTokens > $maxTokensUsableForOutput) {
                     $translatedCount += $texts->count();
                     $apiCalls++;
                     $totalInputTokens += $currentUserContentTokensRequired + $promptTokensRequired;
                     $currentUserContentTokensRequired = 0;
                     $currentEstimatedOutputTokensRequired = 0;
                     if (!$previewOnly) {
-                        // async = true: the AppTranslationsMessage is queued and the worker
-                        // performs the Argus call. This loop keeps fetching the next page
-                        // immediately rather than blocking on the AI roundtrip.
-                        $texts->translate(async: true);
+                        // the AppTranslationsMessage is queued and the worker performs the Argus call. This loop
+                        // keeps fetching the next page immediately rather than blocking on the AI roundtrip.
+                        $this->dispatchAppTranslationsTextsBucket($texts);
                     }
                     unset($texts);
                     $texts = $this->createAppTranslationsTextsBucket($writingStyle, $locale, $translationsAIPrompt);
                 }
+                $currentUserContentTokensRequired += $estimatedUserContentTokens;
+                $currentEstimatedOutputTokensRequired += $estimatedOutputTokens;
                 $text = new Text(
                     content: ($translationKey?->translationTemplate ?? null) ? $translationKey?->translationTemplate : $translationKey->key,
                     language: 'en',
@@ -429,7 +435,7 @@ class AppTranslationsService extends Service
             $totalInputTokens += $currentUserContentTokensRequired + $promptTokensRequired;
             $translatedCount += $texts->count();
             if (!$previewOnly) {
-                $texts->translate(async: true);
+                $this->dispatchAppTranslationsTextsBucket($texts);
             }
         }
         $averageTokensPerApiCall = (int)($apiCalls ? $totalInputTokens / $apiCalls : 0);
@@ -446,6 +452,62 @@ class AppTranslationsService extends Service
             $translationAIModel,
             $textsToReturn
         );
+    }
+
+    /**
+     * The most output tokens one translation call of {@see self::generateAppTranslationsForLocale()} plans for: the
+     * model's output limit × {@see self::SHARE_OF_MODEL_OUTPUT_LIMIT_PER_CALL}, capped by the setting
+     * {@see self::SETTING_MAX_OUTPUT_TOKENS_PER_CALL} (a positive number; 0 or none leaves the model's share). The
+     * real run and the preview (`previewOnly`) size their buckets, and so count their calls, by this value.
+     *
+     * @param AIModel $translationAIModel The model of the purpose `appTranslations`
+     * @return int
+     */
+    public function getMaxOutputTokensPerCall(AIModel $translationAIModel): int
+    {
+        $maxOutputTokensOfModelShare = (int)floor(
+            ($translationAIModel->settings->maxOutputTokens ?? 0) * static::SHARE_OF_MODEL_OUTPUT_LIMIT_PER_CALL
+        );
+        $maxOutputTokensPerCallSetting = Config::getSetting(static::SETTING_MAX_OUTPUT_TOKENS_PER_CALL);
+        if (is_numeric($maxOutputTokensPerCallSetting) && (int)$maxOutputTokensPerCallSetting > 0) {
+            return min($maxOutputTokensOfModelShare, (int)$maxOutputTokensPerCallSetting);
+        }
+        return $maxOutputTokensOfModelShare;
+    }
+
+    /**
+     * The app translation prompt of a locale and writing style, with its locale and glossary set.
+     *
+     * @param Locale $locale
+     * @param string $writingStyle Text::WRITING_STYLE_*
+     * @return AIPrompt
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    protected function createAppTranslationsAIPrompt(Locale $locale, string $writingStyle): AIPrompt
+    {
+        $defaultTerms = $this->findDefaultTermsForLanguageId($locale->languageId);
+        $aiPromptName = $writingStyle == Text::WRITING_STYLE_INFORMAL ? TranslationPrompts::APP_TRANSLATIONS_SINGLE_LOCALE_INFORMAL : TranslationPrompts::APP_TRANSLATIONS_SINGLE_LOCALE_FORMAL;
+        /** @var AIPromptsService $aiPromptsService */
+        $aiPromptsService = DDDService::instance()->getService(AIPromptsService::class);
+        $translationsAIPrompt = $aiPromptsService->getAIPromptByName($aiPromptName);
+        $translationsAIPrompt->setParameter('default_locale', $locale->languageCode . '-' . $locale->countryShortCode);
+        $translationsAIPrompt->setParameter('glossary', $defaultTerms->getDefaultTermsAsAssociationPairs());
+        return $translationsAIPrompt;
+    }
+
+    /**
+     * Sends one filled bucket of {@see self::generateAppTranslationsForLocale()} to the queue (one model call in the
+     * worker). Not called in a preview.
+     *
+     * @param Texts $texts
+     * @return void
+     * @throws InternalErrorException
+     * @throws ReflectionException
+     */
+    protected function dispatchAppTranslationsTextsBucket(Texts $texts): void
+    {
+        $texts->translate(async: true);
     }
 
     /**
