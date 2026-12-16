@@ -1,6 +1,6 @@
 ---
 name: ddd-module-translations-specialist
-description: "Work with entity translations, app UI translations, text embeddings, and language detection from the ddd-common-translations module. Covers the model per translation purpose (app UI vs entity translations, Common.TranslationModels config, fast mode), the bucket size per model call of app translation runs (maxOutputTokensPerCall, preview call count, resuming a failed run), the glossary of default terms, the UI text maintenance service (areas by key prefix in Common.Translations.AppTexts, completeness, placeholder check over ICU messages) and the agent skill Translations.AppTexts with its package translations.appTexts (beside ddd-agents, right manageTexts). Use when translating entity properties, managing app translation keys, configuring UI text areas, binding the UI text agent tools, generating translations via AI, app translation calls time out or a run stops part-way, a translated ICU plural is refused for placeholders, choosing the translation model, or working with text embeddings."
+description: "Entity translations, app UI translations, text embeddings and language detection of ddd-common-translations. Covers the model per translation purpose (app UI vs entity, Common.TranslationModels, fast mode), the identity of a value in a set, the bucket size per call of app translation runs (maxOutputTokensPerCall, preview call count, resuming a run), the glossary of default terms, UI text maintenance (areas by key prefix in Common.Translations.AppTexts, completeness, ICU placeholder check) and the agent skill Translations.AppTexts with its package translations.appTexts (beside ddd-agents, right manageTexts). Use when translating entity properties, managing app translation keys, configuring UI text areas, binding the UI text agent tools, generating translations via AI, app translation calls time out or a run stops part-way, a translated ICU plural is refused for placeholders, FORMAL or INFORMAL values are missing after a batch import, choosing the translation model, or working with text embeddings."
 metadata:
   author: mgamadeus
   version: 1.3.3
@@ -111,7 +111,8 @@ Unique index: `(appTranslationKeyId, languageId, virtualCountryId, writingStyle)
 unique index: `AppTranslationValue::uniqueKeyForIdentity($appTranslationKeyId, $languageId, $countryId, $writingStyle)`
 (no country = 0, built from the declaring class, so an application's subclass gets the same key). Look up a value not
 stored yet with that key (`$appTranslationValues->getByUniqueKey(AppTranslationValue::uniqueKeyForIdentity(…))`), a
-stored one with `AppTranslationValue::uniqueKeyStatic($id)`. An `AppTranslationValues` set therefore keeps both styles
+stored one with `uniqueKeyStatic($id)` of the value's own class (`static::class`: a stored value of an application's
+subclass is looked up with the subclass's `uniqueKeyStatic($id)`). An `AppTranslationValues` set therefore keeps both styles
 of one key and language, and `batchUpdate()` writes both.
 
 **No silent loss in a set.** `AppTranslationValues::add()` leaves out an element whose identity is in the set already
@@ -122,17 +123,24 @@ a warning with both texts: a host import compares the count with its input befor
 FORMAL and the INFORMAL value of one key and language kept only the one added first, and a batch import wrote only
 that one, without an error (one import planned about 20,000 values of a language and style and stored 25). The values
 written one by one (`update()`: generation, `setValue()`, the agent tool, `importFromTranslationsConfig()`) were not
-affected. To find the gap, count the values per language and writing style against the keys:
+affected. To find the gap, compare the values per language and writing style with the keys: for the active locales
+`AppTranslationKeysService::getCompletenessForActiveLocales()` gives it without SQL ([Completeness
+Tracking](#completeness-tracking), values without a country); over every language and country:
 
 ```sql
-SELECT l.languageCode, v.writingStyle, COUNT(*) AS storedValues,
-       (SELECT COUNT(*) FROM AppTranslationKeys) AS keyCount
-FROM AppTranslationValues v JOIN Languages l ON l.id = v.languageId
-GROUP BY l.languageCode, v.writingStyle;
+SELECT `l`.`languageCode`, `v`.`writingStyle`, `v`.`countryId`, COUNT(*) AS `storedValues`,
+       (SELECT COUNT(*) FROM `AppTranslationKeys`) AS `keyCount`
+FROM `AppTranslationValues` `v` JOIN `Languages` `l` ON `l`.`id` = `v`.`languageId`
+GROUP BY `l`.`languageCode`, `v`.`writingStyle`, `v`.`countryId`
+ORDER BY `l`.`languageCode`, `v`.`writingStyle`, `v`.`countryId`
 ```
 
-(the module's table names; add the application's table prefix, quote the camelCase names on PostgreSQL; read-only,
-e.g. through `app:db:read`). A style far below
+Read-only, through `app:db:read "<statement>"`. One text for MariaDB and PostgreSQL: the backticks are kept on MariaDB
+and turned into double quotes by the framework's PostgreSQL connection (without them PostgreSQL lower-cases the
+camelCase names and finds no such table or column; a client outside the framework writes `"…"` there). The table names
+are the module's; with a table prefix (`Base.Database.tablePrefix`) put it before `AppTranslationKeys`,
+`AppTranslationValues` and `Languages`. A row with a country counts a regional variant only, compare the rows without
+one (`countryId` empty) with the key count. A style far below
 the key count is the loss: run the host's import again on this version (it upserts, stored values are kept), or
 generate the missing values (`generateAppTranslationsForLocale($locale, writingStyle: …)` translates only keys without
 a value in that language and style).
