@@ -1,53 +1,53 @@
-# Knowledge check 1.3.1
+# Knowledge check 1.3.2
 
-Version: 1.3.1
-Since: v1.3.0
+Version: 1.3.2
+Since: v1.3.1
 
 ## Changelog entries
 
-- **fix(cache):** the cache keys of `AppTranslatableService` (`appTranslationValue_*`, `appTranslationKey_*`, `languageId_*`, `countryId_*`) carry the active database scope (`buildScopedCacheKey()`, `scope_<16 hex>_` from `EntityManagerFactory::getActiveScopeCacheKeyPrefix()`): a process that switches tenant databases never serves one tenant's translation or id lookup to another. Without an active scope every key is byte-identical to before. Requires `mgamadeus/ddd` ^4.1.0 (3.x and 4.0 no longer accepted: an application on them keeps resolving 1.3.0, which has no database scopes to separate). No host step. — `.claude/skills/ddd-module-translations-specialist/SKILL.md` › the DB-backed `__()` paragraph (the four key families, `AppTranslatableService::buildScopedCacheKey()`, `scope_<16 hex>_` with a scope, unchanged without); the method's docblock; CHANGELOG.md (dependency floor ^4.1.0 named, 3.x and 4.0 keep 1.3.0).
+- **fix(app-translations):** the generate path (`AppTranslationsService::generateAppTranslationsForLocale()`) caps a bucket at `Common.Translations.AppTexts.maxOutputTokensPerCall` output tokens (new setting, package default 8000, `Config::getSetting()`): the bucket is the smaller of 40 % of the model's output limit and the setting (`getMaxOutputTokensPerCall()`). With a large-output model a bucket held thousands of keys, and the calls ran past the proxy's timeout with no answer. The preview (`previewOnly: true`) counts calls and tokens by the same rule. A bucket is now closed before a key would take it over the limit (it could exceed it by one key, and its token count went to the wrong bucket); a key above the limit gets a call of its own, never an empty call. More, smaller calls per locale; the costs change only by the prompt sent per call. No host step; an application that wants larger or smaller calls sets the key in its `config/app/Common/Translations/AppTexts.php` (0: only the model's share). Override points: `createAppTranslationsAIPrompt()`, `dispatchAppTranslationsTextsBucket()` (protected). — `.claude/skills/ddd-module-translations-specialist/SKILL.md` › "How `generateAppTranslationsForLocale` runs" (bucket size, the setting with an example, resuming) and the models table; description names the bucket size and the triggers "calls time out", "a run stops part-way"; README › App UI translations; the setting's comment in `config/app/Common/Translations/AppTexts.php`; the constants' and methods' docblocks.
 
 ## New symbols
 
-None: no public symbol is new since v1.3.0.
+| Symbol | Declared in | Knowledge |
+|---|---|---|
+| `AppTranslationsService::SETTING_MAX_OUTPUT_TOKENS_PER_CALL` | src/Domain/Common/Services/AppTranslations/AppTranslationsService.php | .claude/skills/ddd-module-translations-specialist/SKILL.md |
+| `AppTranslationsService::SHARE_OF_MODEL_OUTPUT_LIMIT_PER_CALL` | src/Domain/Common/Services/AppTranslations/AppTranslationsService.php | .claude/skills/ddd-module-translations-specialist/SKILL.md |
+| `AppTranslationsService::getMaxOutputTokensPerCall()` | src/Domain/Common/Services/AppTranslations/AppTranslationsService.php | .claude/skills/ddd-module-translations-specialist/SKILL.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked by a session that did not build the change, over `git diff v1.3.0..HEAD` (`AppTranslatableService`, the new
-`tests/Services/AppTranslations/AppTranslatableServiceScopedCacheKeysTest.php`, skill, CHANGELOG, `composer.json`)
-against Core 4.1.0's `ddd-service-specialist` › `references/database-scopes.md`.
+Checked over `git diff v1.3.1..HEAD` (`AppTranslationsService`, `config/app/Common/Translations/AppTexts.php`, the new
+`tests/Services/AppTranslations/AppTranslationsBucketSizingTest.php` and `tests/Support/RecordingAppTranslationsService.php`,
+skill, README, CHANGELOG) against Core's `ddd-standards` › settings and secrets and `ddd-service-specialist`.
 
-- **Review:**
-  - Byte-identical without a scope, checked against the v1.3.0 code: `appTranslationValue_<key>_<lang>_<style>_<country|0>`,
-    `appTranslationValue_first_<key>`, `appTranslationKey_<md5>`, `languageId_<code>`, `countryId_<code>` are passed
-    through unchanged when `getActiveScopeCacheKeyPrefix()` is `''`; the test pins all five shapes.
-  - With a scope: `scope_` + 16 hex of `sha1(<scope>[@<generation>]|)` + `_` in front; no `@` / `|` in a key.
-  - Coverage: all five key families depend on database rows (key, value, language and country ids of the tenant's
-    tables) and every `Cache::instance()` read and write of the package goes through `buildScopedCacheKey()`. The
-    package's Argus repos (DeepL / OpenRouter translations, embeddings, language detection) are content-keyed answers of
-    external APIs; their keys belong to ddd-argus (scoped there from 2.0.1), not to this package.
-  - No invalidation path writes these keys elsewhere (entries expire with `CACHE_TTL`), so no unscoped delete misses
-    a scoped entry.
-  - **Version (patch vs minor):** the floor moves from `^3.42.0 || ^4.0` to `^4.1.0`. Patch, 1.3.1: no public API or
-    behaviour changes for an application on 4.x without scopes; an application on Core 3.x or 4.0 is not broken —
-    Composer keeps resolving 1.3.0 for it, and the defect fixed here cannot occur there (database scopes exist from
-    Core 4.1.0). Under the release rules a breaking change is one an application must act on; raising a dependency
-    floor asks nothing of a 4.x application. Consistent with ddd-argus 2.0.1 and ddd-clouddrive 1.0.6, which raise
-    the same floor in patches. A 3.x application that needs a later fix gets a maintenance patch from `v1.3.0`.
-- **Changes in this pass:** CHANGELOG — the floor entry now says what an application on 3.x / 4.0 gets (1.3.0).
-- **Gates:** `vendor/bin/phpunit` green (42 tests); `ddd-knowledge-check release --since v1.3.0` green with
-  `composer.json` and SKILL.md `metadata.version` set to 1.3.1 for the run and restored afterwards (the skill field
-  lags at 1.2.0; the release bump sets it to 1.3.1).
-- Skills new or updated, their `description` triggers: `ddd-module-translations-specialist` updated (cache-key
-  paragraph); no new skill.
-- References and READMEs updated: none needed — README says server texts are cached up to an hour, still true;
-  AGENTS.md "All steps APC-cached (1h TTL)" still true.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): nothing renamed or
-  removed; the 1.3.0 statement "runs on `mgamadeus/ddd` 3.42 or 4.x" belongs to that release's entry and stays.
-- **ddd-standards:** no concern of a standard touched (cache keys; no token, secret or foreign input).
-- Trigger questions (1–2 per feature, a fresh session picks the right skill):
-  - "A worker serves several tenant databases; can `__()` return tenant A's translation for tenant B?" →
-    `ddd-module-translations-specialist` (DB-backed `__()` paragraph); the scope itself: `ddd-service-specialist` ›
-    database scopes.
-  - "Can an app still on mgamadeus/ddd 3.x install ddd-common-translations 1.3.1?" → CHANGELOG.md of the package
-    (no: it keeps 1.3.0).
+- Skills new or updated, their `description` triggers: `ddd-module-translations-specialist` — description now names
+  "the bucket size per model call of app translation runs (maxOutputTokensPerCall, preview call count, resuming a failed
+  run)" and the trigger "app translation calls time out or a run stops part-way" (929 characters, under 1,024).
+- References and READMEs updated: README › App UI translations (rule, default, preview, resume); the config file's
+  header names the key, the rule, 0 and the per-key fallback.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the models table
+  said the buckets are sized "by the model's output limit" — now "capped by `maxOutputTokensPerCall`". No symbol was
+  renamed or removed; no other package documents the bucket size.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill): "Our app translation run times out
+  after 300 s with 0 bytes and only a quarter of the keys arrive — what do I change?" → this skill, the setting;
+  "If I run the generate path again after a failed run, does it translate everything twice?" → this skill › Resuming.
+- Review:
+  - Settings standard: the value is a setting read with `Config::getSetting()`, package default in the module's
+    `config/app/`, no env variable. An application file at the same path that sets only `areas` keeps the default
+    (per-key resolution); `AppTranslationsMaintenanceService` reads only `areas` from the same file.
+  - Rule: `min(floor(maxOutputTokens × 0.4), setting)`; a setting of 0, null or a non-number leaves the model's share.
+    Preview and run share the loop, so `apiCalls`, input and output estimates are equal (test).
+  - The flush now happens before the key that would overflow, and the key's tokens count to its own bucket (before,
+    a bucket could exceed the limit by one key and the key's input tokens were billed to the bucket before). No empty
+    call: an oversized first key used to dispatch an empty bucket.
+  - Resume: values are stored per bucket as the worker handles it; the next run reads keys without a value for the
+    language and writing style (`AppTranslationKeysService::findUntranslatedKeysForLanguageId()`, `NOT IN` over stored
+    values), so a partial run resumes with the missing keys only. A re-run while messages of the first run still
+    wait in the queue queues those keys again (documented: start it after the queue drained).
+  - Signatures: `generateAppTranslationsForLocale()` and `translateAppTranslationsTexts()` unchanged; two new
+    protected seams, one new public method, two public constants. No `private` / `final`, strict types.
+  - **Version:** patch, 1.3.2 — a fix with a new optional setting; more, smaller calls per locale, no host step.
+- Gates: `vendor/bin/phpunit` green (49 tests); `ddd-server-messages build --check` green; `ddd-knowledge-check
+  release --since v1.3.1` green with `composer.json` and SKILL.md `metadata.version` set to 1.3.2 for the run and
+  restored afterwards.
