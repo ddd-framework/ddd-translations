@@ -51,3 +51,8 @@ skill, README, CHANGELOG) against Core's `ddd-standards` › settings and secret
 - Gates: `vendor/bin/phpunit` green (49 tests); `ddd-server-messages build --check` green; `ddd-knowledge-check
   release --since v1.3.1` green with `composer.json` and SKILL.md `metadata.version` set to 1.3.2 for the run and
   restored afterwards.
+- Second review (an independent session): entries, trigger questions against the skill descriptions, the sweep and
+  the settings standard confirmed (`Config::getSetting()` resolves the key on its own, so an application file with
+  only `areas` keeps the default; an application value of 0 leaves the model's share). The inline comment where the
+  model is fetched still said the model alone sizes the buckets; it now names the cap. Gates re-run: phpunit (49 tests),
+  `ddd-server-messages build --check`, `ddd-knowledge-check release` (version 1.3.2 set for the run) green.

@@ -293,7 +293,7 @@ class AppTranslationsService extends Service
         $promptTokensRequired = $translationsAIPrompt->getEstimatedInputTokens();
         /** @var TranslationAIModelsService $translationAIModelsService */
         $translationAIModelsService = DDDService::instance()->getService(TranslationAIModelsService::class);
-        // the configured app-translation model sizes the buckets (its output limit) and prices the estimate
+        // the configured app-translation model sizes the buckets (its output limit, capped by the setting) and prices the estimate
         $translationAIModel = $translationAIModelsService->getAIModelForPurpose(Translations::TRANSLATION_PURPOSE_APP_TRANSLATIONS);
 
         $currentUserContentTokensRequired = 0;
