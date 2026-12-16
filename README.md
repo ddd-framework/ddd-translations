@@ -248,5 +248,5 @@ All require the Argus API URL to be configured (an env variable of [ddd-argus](h
 The AppTranslations system creates three tables:
 
 - `AppTranslationKeys` — translation keys with metadata
-- `AppTranslationValues` — per-key translations (unique on key + language + virtual country)
+- `AppTranslationValues` — per-key translations (unique on key + language + virtual country + writing style; a set keys a new value by the same columns, `AppTranslationValue::uniqueKeyForIdentity()`, and counts and logs a value `add()` leaves out, `getCountOfDroppedDuplicateValues()`)
 - `AppTranslationDefaultTerms` — glossary/terminology mappings

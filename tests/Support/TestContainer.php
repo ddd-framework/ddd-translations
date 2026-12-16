@@ -27,6 +27,27 @@ class TestContainer extends Container
         return $this->testInstances[$id];
     }
 
+    /**
+     * Puts an instance in place of a service id (e.g. 'logger'), until removeTestInstance()
+     *
+     * @param string $id
+     * @param object $instance
+     * @return void
+     */
+    public function setTestInstance(string $id, object $instance): void
+    {
+        $this->testInstances[$id] = $instance;
+    }
+
+    /**
+     * @param string $id
+     * @return void
+     */
+    public function removeTestInstance(string $id): void
+    {
+        unset($this->testInstances[$id]);
+    }
+
     public function has(string $id): bool
     {
         return class_exists($id) || parent::has($id);

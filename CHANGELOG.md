@@ -2,6 +2,21 @@
 
 Notes on what applications must do after an upgrade. Every release is described in its commit message and tag.
 
+## Unreleased
+
+- **fix(app-translations): data loss in batch writes of app translation values.** `AppTranslationValue::uniqueKey()`
+  keyed a value without an id by key, language and country only, although the writing style is part of its identity
+  (the unique index). An `AppTranslationValues` set given the FORMAL and the INFORMAL value of one key and language
+  kept only the first; `batchUpdate()` never wrote the other, and nothing reported it (symptom: a host import that
+  planned about 20,000 values of one language and style stored 25; a style far below the key count). A new value is
+  now keyed by key, language, country (none = 0) and writing style (`AppTranslationValue::uniqueKeyForIdentity()`,
+  built from the declaring class); a stored value stays keyed by its id. `AppTranslationValues::add()` counts and logs
+  (warning) a value it leaves out because another value of the same identity is in the set
+  (`getCountOfDroppedDuplicateValues()`). The module's own writes (one `update()` per value) were not affected.
+  **Host step:** a host that wrote values through a set (`batchUpdate()`) counts its values per language and writing
+  style against the keys and re-imports (or regenerates) what is missing; the skill shows the query. A host that looked
+  up a new value with a hand-built key `<class>_<keyId>_<languageId>_<countryId>` uses `uniqueKeyForIdentity()`.
+
 ## 1.3.3 (2026-12-16)
 
 - **fix(app-translations):** the placeholder check of the UI texts (`AppTranslationsMaintenanceService::findPlaceholderProblem()`,

@@ -78,14 +78,47 @@ class AppTranslationValue extends Entity
     #[Choice(choices: [Text::WRITING_STYLE_FORMAL, Text::WRITING_STYLE_INFORMAL])]
     public string $writingStyle = Text::WRITING_STYLE_INFORMAL;
 
+    /**
+     * A stored value is keyed by its id. A value without an id is keyed by its identity, the columns of the unique
+     * index: key, language, country (none = 0) and writing style. The FORMAL and the INFORMAL value of one key and
+     * language are two values; an EntitySet (add(), batchUpdate()) keeps both.
+     *
+     * @return string
+     */
     public function uniqueKey(): string
     {
-        $key = $this->id ?? null;
-        if (!$key) {
-            $key = ($this->appTranslationKeyId ?? '');
-            $key .= '_' . ($this->languageId ?? '');
-            $key .= '_' . ($this->countryId ?? '0');
+        if (isset($this->id) && $this->id) {
+            return self::uniqueKeyStatic($this->id);
         }
-        return self::uniqueKeyStatic($key);
+        return self::uniqueKeyForIdentity(
+            $this->appTranslationKeyId ?? null,
+            $this->languageId ?? null,
+            $this->countryId ?? null,
+            $this->writingStyle ?? null
+        );
+    }
+
+    /**
+     * The unique key of a value without an id, built from its identity (the columns of the unique index). Built from
+     * the declaring class, so a value of an application's subclass has the same key: use it for getByUniqueKey() of
+     * values not stored yet.
+     *
+     * @param int|null $appTranslationKeyId
+     * @param int|null $languageId
+     * @param int|null $countryId null = no country (stored as 0 in the unique index)
+     * @param string|null $writingStyle Text::WRITING_STYLE_*
+     * @return string
+     */
+    public static function uniqueKeyForIdentity(
+        ?int $appTranslationKeyId,
+        ?int $languageId,
+        ?int $countryId,
+        ?string $writingStyle
+    ): string {
+        return self::class
+            . '_' . ($appTranslationKeyId ?? '')
+            . '_' . ($languageId ?? '')
+            . '_' . ($countryId ?? 0)
+            . '_' . ($writingStyle ?? '');
     }
 }

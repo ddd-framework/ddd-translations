@@ -104,7 +104,38 @@ $value->writingStyle;                  // FORMAL or INFORMAL
 $value->context;                       // ONE or MANY
 ```
 
-Unique index: `(appTranslationKeyId, languageId, virtualCountryId)` -- uses virtual column `IFNULL(countryId, 0)` for NULL-safe uniqueness.
+Unique index: `(appTranslationKeyId, languageId, virtualCountryId, writingStyle)` -- uses virtual column
+`IFNULL(countryId, 0)` for NULL-safe uniqueness. The FORMAL and the INFORMAL value of one key and language are two rows.
+
+**Identity in a set (`uniqueKey()`).** A stored value is keyed by its id; a value without an id by the columns of the
+unique index: `AppTranslationValue::uniqueKeyForIdentity($appTranslationKeyId, $languageId, $countryId, $writingStyle)`
+(no country = 0, built from the declaring class, so an application's subclass gets the same key). Look up a value not
+stored yet with that key (`$appTranslationValues->getByUniqueKey(AppTranslationValue::uniqueKeyForIdentity(…))`), a
+stored one with `AppTranslationValue::uniqueKeyStatic($id)`. An `AppTranslationValues` set therefore keeps both styles
+of one key and language, and `batchUpdate()` writes both.
+
+**No silent loss in a set.** `AppTranslationValues::add()` leaves out an element whose identity is in the set already
+(as every set). When that element is ANOTHER object, it is counted (`AppTranslationValues::getCountOfDroppedDuplicateValues()`) and logged as
+a warning with both texts: a host import compares the count with its input before `batchUpdate()`.
+
+**Values lost before 1.3.4 (hosts).** Until 1.3.3 the key of a new value left the writing style out: a set holding the
+FORMAL and the INFORMAL value of one key and language kept only the one added first, and a batch import wrote only
+that one, without an error (one import planned about 20,000 values of a language and style and stored 25). The values
+written one by one (`update()`: generation, `setValue()`, the agent tool, `importFromTranslationsConfig()`) were not
+affected. To find the gap, count the values per language and writing style against the keys:
+
+```sql
+SELECT l.languageCode, v.writingStyle, COUNT(*) AS storedValues,
+       (SELECT COUNT(*) FROM AppTranslationKeys) AS keyCount
+FROM AppTranslationValues v JOIN Languages l ON l.id = v.languageId
+GROUP BY l.languageCode, v.writingStyle;
+```
+
+(the module's table names; add the application's table prefix, quote the camelCase names on PostgreSQL; read-only,
+e.g. through `app:db:read`). A style far below
+the key count is the loss: run the host's import again on this version (it upserts, stored values are kept), or
+generate the missing values (`generateAppTranslationsForLocale($locale, writingStyle: …)` translates only keys without
+a value in that language and style).
 
 ### Generating Translations
 
