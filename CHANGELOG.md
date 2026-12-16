@@ -2,7 +2,7 @@
 
 Notes on what applications must do after an upgrade. Every release is described in its commit message and tag.
 
-## Unreleased
+## 1.3.2 (2026-12-16)
 
 - **fix(app-translations):** the generate path (`AppTranslationsService::generateAppTranslationsForLocale()`) caps a
   bucket at `Common.Translations.AppTexts.maxOutputTokensPerCall` output tokens (new setting, package default 8000,
