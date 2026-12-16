@@ -1,58 +1,56 @@
-# Knowledge check 1.3.2
+# Knowledge check 1.3.3
 
-Version: 1.3.2
-Since: v1.3.1
+Version: 1.3.3
+Since: v1.3.2
 
 ## Changelog entries
 
-- **fix(app-translations):** the generate path (`AppTranslationsService::generateAppTranslationsForLocale()`) caps a bucket at `Common.Translations.AppTexts.maxOutputTokensPerCall` output tokens (new setting, package default 8000, `Config::getSetting()`): the bucket is the smaller of 40 % of the model's output limit and the setting (`getMaxOutputTokensPerCall()`). With a large-output model a bucket held thousands of keys, and the calls ran past the proxy's timeout with no answer. The preview (`previewOnly: true`) counts calls and tokens by the same rule. A bucket is now closed before a key would take it over the limit (it could exceed it by one key, and its token count went to the wrong bucket); a key above the limit gets a call of its own, never an empty call. More, smaller calls per locale; the costs change only by the prompt sent per call. No host step; an application that wants larger or smaller calls sets the key in its `config/app/Common/Translations/AppTexts.php` (0: only the model's share). Override points: `createAppTranslationsAIPrompt()`, `dispatchAppTranslationsTextsBucket()` (protected). — `.claude/skills/ddd-module-translations-specialist/SKILL.md` › "How `generateAppTranslationsForLocale` runs" (bucket size, the setting with an example, resuming) and the models table; description names the bucket size and the triggers "calls time out", "a run stops part-way"; README › App UI translations; the setting's comment in `config/app/Common/Translations/AppTexts.php`; the constants' and methods' docblocks.
+- **fix(app-translations):** the placeholder check of the UI texts (`AppTranslationsMaintenanceService::findPlaceholderProblem()`, the `setAppTranslationValue` tool) reads texts as ICU messages (new value object `AppTranslationPlaceholders`). The words inside plural, select and selectordinal branches were taken for placeholders: `{count, plural, one {colonne} other {colonnes}}` was refused as leaving out `{column}, {columns}`. Now only `%name%`, the arguments (`{count}`), `#` in plural branches and the arguments nested in branches count; a dropped `%venue%` or a renamed `%zone%` is still refused. A translation that is no valid ICU message (unbalanced braces, a branch without `{…}`) is refused with the reason when its reference text is valid; a reference text that is no ICU message keeps the former `%name%` / `{name}` reading. `extractPlaceholders()` follows the same reading (signature unchanged). The generation prompts (app texts formal / informal, entity texts) and the agent skill `Translations.AppTexts` now say how to translate ICU messages (keep argument, keyword, selectors and `#`; translate the branch texts). No host step; a host that overrode `findPlaceholderProblem()` only for ICU plurals can drop its override. — `.claude/skills/ddd-module-translations-specialist/SKILL.md` › UI text maintenance, "Placeholders" (ICU reading, branch words are text, `syntaxProblem` refusal, pattern fallback via `AppTranslationPlaceholders::extractPlaceholdersByPattern()`); description names the ICU placeholder check and the trigger "a translated ICU plural is refused for placeholders"; README › App UI translations › Placeholders (with the `colonne` example); the agent skill `config/app/AI/Skills/Translations/AppTexts.md` (branch words are text, ask the operator on an ICU syntax refusal); the ICU section of the three generation prompts; the `setAppTranslationValue` tool description; the docblocks of `AppTranslationPlaceholders`, `findPlaceholderProblem()`, `extractPlaceholders()`.
 
 ## New symbols
 
 | Symbol | Declared in | Knowledge |
 |---|---|---|
-| `AppTranslationsService::SETTING_MAX_OUTPUT_TOKENS_PER_CALL` | src/Domain/Common/Services/AppTranslations/AppTranslationsService.php | .claude/skills/ddd-module-translations-specialist/SKILL.md |
-| `AppTranslationsService::SHARE_OF_MODEL_OUTPUT_LIMIT_PER_CALL` | src/Domain/Common/Services/AppTranslations/AppTranslationsService.php | .claude/skills/ddd-module-translations-specialist/SKILL.md |
-| `AppTranslationsService::getMaxOutputTokensPerCall()` | src/Domain/Common/Services/AppTranslations/AppTranslationsService.php | .claude/skills/ddd-module-translations-specialist/SKILL.md |
+| `AppTranslationPlaceholders` | src/Domain/Common/Entities/AppTranslations/Maintenance/AppTranslationPlaceholders.php | .claude/skills/ddd-module-translations-specialist/SKILL.md |
 
 ## Knowledge pass (a fresh session, not the one that built the change)
 
-Checked over `git diff v1.3.1..HEAD` (`AppTranslationsService`, `config/app/Common/Translations/AppTexts.php`, the new
-`tests/Services/AppTranslations/AppTranslationsBucketSizingTest.php` and `tests/Support/RecordingAppTranslationsService.php`,
-skill, README, CHANGELOG) against Core's `ddd-standards` › settings and secrets and `ddd-service-specialist`.
+Checked over `git diff v1.3.2..HEAD` (`AppTranslationPlaceholders`, `AppTranslationsMaintenanceService`, the three
+generation prompts, the agent skill `Translations.AppTexts`, the new `tests/Entities/AppTranslations/AppTranslationIcuPlaceholdersTest.php`,
+skill, README, CHANGELOG) against Core's `ddd-standards`, `ddd-entity-specialist` (value object) and the agent tool
+descriptions of `TranslationsAppTextsMCPPackage`.
 
-- Skills new or updated, their `description` triggers: `ddd-module-translations-specialist` — description now names
-  "the bucket size per model call of app translation runs (maxOutputTokensPerCall, preview call count, resuming a failed
-  run)" and the trigger "app translation calls time out or a run stops part-way" (929 characters, under 1,024).
-- References and READMEs updated: README › App UI translations (rule, default, preview, resume); the config file's
-  header names the key, the rule, 0 and the per-key fallback.
-- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the models table
-  said the buckets are sized "by the model's output limit" — now "capped by `maxOutputTokensPerCall`". No symbol was
-  renamed or removed; no other package documents the bucket size.
-- Trigger questions (1–2 per feature, a fresh session picks the right skill): "Our app translation run times out
-  after 300 s with 0 bytes and only a quarter of the keys arrive — what do I change?" → this skill, the setting;
-  "If I run the generate path again after a failed run, does it translate everything twice?" → this skill › Resuming.
+- Skills new or updated, their `description` triggers: `ddd-module-translations-specialist` — body section
+  "Placeholders" rewritten with the change; the description named only "placeholder check", now "placeholder check
+  over ICU messages" and the trigger "a translated ICU plural is refused for placeholders" (1,000 characters, under
+  1,024, no hash character).
+- References and READMEs updated: README › App UI translations › Placeholders; the agent skill file
+  `config/app/AI/Skills/Translations/AppTexts.md`; the ICU section in `SingleLocaleFormal.md`, `SingleLocaleInformal.md`
+  and `Entity/Translatable.md`. AGENTS.md names `findPlaceholderProblem()` as the host hook only, still true.
+- Stale knowledge removed (renamed or removed symbols, contradictions, packages that link here): the skill and README
+  no longer say that `%name%` and `{name}` anywhere are placeholders, nor that ICU plurals need a host override
+  (the README and skill text was already rewritten by the change). Gap fixed in this pass: the `setAppTranslationValue`
+  tool description (the text the agent model reads) still said the text keeps "(%name% or {name})"; it now names
+  `#` in an ICU plural and says the words inside the branches are text to translate. `PERCENT_PLACEHOLDER_PATTERN`
+  and `BRACE_PLACEHOLDER_PATTERN` of `AppTranslationsMaintenanceService` stay (aliases of the value object's
+  constants), so no symbol was renamed or removed. No other package documents the placeholder check.
+- Trigger questions (1–2 per feature, a fresh session picks the right skill): "The agent refuses my French text
+  `{count, plural, one {colonne} other {colonnes}}` because it leaves out `{column}` — do I have to override
+  `findPlaceholderProblem()`?" → `ddd-module-translations-specialist` › Placeholders (no: branch words are text since
+  1.3.3, the override can go); "Why is my translation with a stray `}` refused as no valid ICU message?" → the same
+  skill › Placeholders (`syntaxProblem`, a literal brace is written `'{'`).
 - Review:
-  - Settings standard: the value is a setting read with `Config::getSetting()`, package default in the module's
-    `config/app/`, no env variable. An application file at the same path that sets only `areas` keeps the default
-    (per-key resolution); `AppTranslationsMaintenanceService` reads only `areas` from the same file.
-  - Rule: `min(floor(maxOutputTokens × 0.4), setting)`; a setting of 0, null or a non-number leaves the model's share.
-    Preview and run share the loop, so `apiCalls`, input and output estimates are equal (test).
-  - The flush now happens before the key that would overflow, and the key's tokens count to its own bucket (before,
-    a bucket could exceed the limit by one key and the key's input tokens were billed to the bucket before). No empty
-    call: an oversized first key used to dispatch an empty bucket.
-  - Resume: values are stored per bucket as the worker handles it; the next run reads keys without a value for the
-    language and writing style (`AppTranslationKeysService::findUntranslatedKeysForLanguageId()`, `NOT IN` over stored
-    values), so a partial run resumes with the missing keys only. A re-run while messages of the first run still
-    wait in the queue queues those keys again (documented: start it after the queue drained).
-  - Signatures: `generateAppTranslationsForLocale()` and `translateAppTranslationsTexts()` unchanged; two new
-    protected seams, one new public method, two public constants. No `private` / `final`, strict types.
-  - **Version:** patch, 1.3.2 — a fix with a new optional setting; more, smaller calls per locale, no host step.
-- Gates: `vendor/bin/phpunit` green (49 tests); `ddd-server-messages build --check` green; `ddd-knowledge-check
-  release --since v1.3.1` green with `composer.json` and SKILL.md `metadata.version` set to 1.3.2 for the run and
-  restored afterwards.
-- Second review (an independent session): entries, trigger questions against the skill descriptions, the sweep and
-  the settings standard confirmed (`Config::getSetting()` resolves the key on its own, so an application file with
-  only `areas` keeps the default; an application value of 0 leaves the model's share). The inline comment where the
-  model is fetched still said the model alone sizes the buckets; it now names the cap. Gates re-run: phpunit (49 tests),
-  `ddd-server-messages build --check`, `ddd-knowledge-check release` (version 1.3.2 set for the run) green.
+  - Standards (`ddd-standards`): no token, link, secret, setting or env variable involved; the change reads only
+    strings already in memory. The parser is plain string scanning (no `eval`, no regex built from input, nesting
+    capped by `MAX_NESTING_DEPTH`), so a hostile text cannot run code (untrusted-input rule kept).
+  - Conventions: one class per file, `protected` members only, `declare(strict_types=1)`; the public surface is a
+    flat `string[]` of placeholders and a nullable string reason (allowed flat array).
+  - Behaviour: a reference text that is a valid ICU message requires the translation to be one too; an invalid
+    reference keeps the former pattern reading, so legacy texts with stray braces are not newly refused. `#` and
+    arguments are compared as a set over the whole text, so a target language may drop `#` in one branch (`one
+    {une colonne}`) as long as another branch keeps it.
+  - Signatures: `findPlaceholderProblem()` and `extractPlaceholders()` unchanged; one new value object.
+  - **Version:** patch, 1.3.3 — a fix of the check, no host step.
+- Gates: `vendor/bin/phpunit` green (72 tests, 228 assertions); `ddd-server-messages build --check` and
+  `ddd-knowledge-check release` green with `composer.json` and SKILL.md `metadata.version` set to 1.3.3 for the run
+  and restored afterwards.

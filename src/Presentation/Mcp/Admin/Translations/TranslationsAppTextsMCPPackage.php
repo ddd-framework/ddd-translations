@@ -448,8 +448,9 @@ class TranslationsAppTextsMCPPackage extends MCPPackage
     /**
      * Sets the text of one UI text key in one language: one call, the stored text comes back in the result. Name the
      * key by appTranslationKeyId or by its exact key string. The text has to keep the placeholders of the stored text
-     * (%name% or {name}). Leave writingStyle out unless the result asks for it; BOTH stores the text for the formal
-     * and the informal address. The English text of a key synced from the code is not set here.
+     * (%name%, {name}, # in an ICU plural); in an ICU message ({count, plural, one {...} other {...}}) the words inside
+     * the branches are text to translate. Leave writingStyle out unless the result asks for it; BOTH stores the text
+     * for the formal and the informal address. The English text of a key synced from the code is not set here.
      *
      * @example {"appTranslationKeyId": 4711, "languageCode": "de", "text": "Fahrt starten"}
      * @example {"key": "Your prize is on its way", "languageCode": "de", "text": "Dein Preis ist unterwegs", "writingStyle": "BOTH"}
