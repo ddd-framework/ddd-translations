@@ -2,7 +2,7 @@
 
 Notes on what applications must do after an upgrade. Every release is described in its commit message and tag.
 
-## Unreleased
+## 1.3.3 (2026-12-16)
 
 - **fix(app-translations):** the placeholder check of the UI texts (`AppTranslationsMaintenanceService::findPlaceholderProblem()`,
   the `setAppTranslationValue` tool) reads texts as ICU messages (new value object `AppTranslationPlaceholders`). The
