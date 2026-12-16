@@ -2,7 +2,7 @@
 
 Notes on what applications must do after an upgrade. Every release is described in its commit message and tag.
 
-## Unreleased
+## 1.3.4 (2026-12-16)
 
 - **fix(app-translations): data loss in batch writes of app translation values.** `AppTranslationValue::uniqueKey()`
   keyed a value without an id by key, language and country only, although the writing style is part of its identity

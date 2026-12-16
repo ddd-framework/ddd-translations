@@ -3,7 +3,7 @@ name: ddd-module-translations-specialist
 description: "Entity translations, app UI translations, text embeddings and language detection of ddd-common-translations. Covers the model per translation purpose (app UI vs entity, Common.TranslationModels, fast mode), the identity of a value in a set, the bucket size per call of app translation runs (maxOutputTokensPerCall, preview call count, resuming a run), the glossary of default terms, UI text maintenance (areas by key prefix in Common.Translations.AppTexts, completeness, ICU placeholder check) and the agent skill Translations.AppTexts with its package translations.appTexts (beside ddd-agents, right manageTexts). Use when translating entity properties, managing app translation keys, configuring UI text areas, binding the UI text agent tools, generating translations via AI, app translation calls time out or a run stops part-way, a translated ICU plural is refused for placeholders, FORMAL or INFORMAL values are missing after a batch import, choosing the translation model, or working with text embeddings."
 metadata:
   author: mgamadeus
-  version: 1.3.3
+  version: 1.3.4
   module: mgamadeus/ddd-common-translations
 ---
 
